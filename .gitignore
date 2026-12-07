@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 渲染草稿：仓库里只保留成品截图 final-*.png
+out/*.png
+!out/final-*.png
+out/*.jpg
+out/*.mp4
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

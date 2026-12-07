@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>圣马可广场 · Piazza San Marco | Three.js</title>
+<style>
+  :root {
+    --gold: #e9c884;
+    --gold-dim: rgba(233, 200, 132, .55);
+    --line: rgba(233, 200, 132, .22);
+    --panel: rgba(11, 14, 19, .66);
+    --ink: #ece0c8;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0c10; }
+  body {
+    font-family: "Optima", "Palatino Linotype", "Songti SC", "Noto Serif SC", Georgia, serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* ---------- 氛围叠加 ---------- */
+  #vignette {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 42%, rgba(0,0,0,.28) 78%, rgba(0,0,0,.55) 100%),
+      linear-gradient(180deg, rgba(4,6,10,.22), rgba(0,0,0,0) 22%, rgba(0,0,0,0) 78%, rgba(4,6,10,.32));
+  }
+
+  /* ---------- 标题 ---------- */
+  #title { position: fixed; top: 28px; left: 34px; z-index: 10; pointer-events: none; }
+  #title .kicker {
+    font-size: 10.5px; letter-spacing: 7px; color: var(--gold-dim);
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  #title h1 {
+    font-size: 40px; letter-spacing: 10px; font-weight: 400; margin: 8px 0 4px;
+    text-shadow: 0 2px 26px rgba(0, 0, 0, .6);
+  }
+  #title .en {
+    font-family: Georgia, serif; font-style: italic;
+    font-size: 13px; letter-spacing: 3px; color: rgba(236, 224, 200, .55);
+  }
+  #title .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chip {
+    font-size: 10.5px; letter-spacing: 1.5px; color: rgba(236, 224, 200, .72);
+    border: 1px solid var(--line); border-radius: 20px; padding: 4px 11px;
+    background: rgba(12, 16, 22, .4); backdrop-filter: blur(6px);
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  /* ---------- 地标导航 ---------- */
+  #landmarks {
+    position: fixed; left: 32px; bottom: 30px; z-index: 10;
+    display: flex; flex-direction: column; gap: 1px; max-height: 48vh; overflow: auto;
+    scrollbar-width: none;
+  }
+  #landmarks::-webkit-scrollbar { display: none; }
+  .lm {
+    display: flex; align-items: baseline; gap: 11px; cursor: pointer;
+    padding: 5px 11px; border-left: 1px solid transparent;
+    color: rgba(236, 224, 200, .5); font-size: 13px; letter-spacing: 2px;
+    transition: all .25s ease;
+  }
+  .lm i {
+    font-style: normal; font-family: Georgia, serif; font-size: 9.5px;
+    letter-spacing: 1px; color: var(--gold-dim); opacity: .7;
+  }
+  .lm:hover { color: rgba(255, 236, 200, .95); border-left-color: var(--gold); background: rgba(233, 200, 132, .05); }
+  .lm.on { color: #ffd98f; border-left-color: var(--gold); }
+
+  /* ---------- 右侧控制 ---------- */
+  #panel {
+    position: fixed; right: 28px; top: 50%; transform: translateY(-50%); z-index: 10;
+    display: flex; flex-direction: column; gap: 9px; align-items: flex-end;
+  }
+  .seg {
+    display: flex; padding: 3px; gap: 2px; border-radius: 22px;
+    background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px);
+  }
+  .seg button {
+    border: 0; background: transparent; color: rgba(236, 224, 200, .6);
+    font: inherit; font-size: 12px; letter-spacing: 2px; padding: 7px 13px;
+    border-radius: 18px; cursor: pointer; transition: .25s;
+  }
+  .seg button:hover { color: #ffe9bb; }
+  .seg button.on { background: rgba(233, 200, 132, .16); color: #ffd98f; box-shadow: inset 0 0 0 1px rgba(233, 200, 132, .35); }
+  .btn {
+    display: flex; align-items: center; gap: 9px; cursor: pointer;
+    padding: 9px 15px; border-radius: 20px; border: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(10px);
+    color: rgba(236, 224, 200, .78); font-size: 12px; letter-spacing: 2px;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    transition: .25s;
+  }
+  .btn:hover { border-color: rgba(233, 200, 132, .6); color: #ffe9bb; transform: translateX(-3px); }
+  .btn.on { background: rgba(120, 88, 34, .55); border-color: var(--gold); color: #ffe9bb; }
+  .btn .ic { font-size: 13px; width: 14px; text-align: center; color: var(--gold); }
+
+  /* ---------- 信息卡 ---------- */
+  #card {
+    position: fixed; right: 28px; bottom: 28px; z-index: 11; width: 336px;
+    padding: 20px 22px 18px; border-radius: 14px; border: 1px solid var(--line);
+    background: linear-gradient(170deg, rgba(16, 20, 26, .94), rgba(9, 12, 17, .97));
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .55);
+    backdrop-filter: blur(14px);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .45s ease, transform .45s cubic-bezier(.2, .8, .2, 1);
+  }
+  #card.show { opacity: 1; transform: none; pointer-events: auto; }
+  #card .x {
+    position: absolute; top: 10px; right: 14px; cursor: pointer;
+    color: rgba(236, 224, 200, .35); font-size: 15px; line-height: 1;
+  }
+  #card .x:hover { color: var(--gold); }
+  #card h2 { font-size: 21px; letter-spacing: 4px; font-weight: 500; color: #ffdf9f; }
+  #card .sub {
+    font-family: Georgia, serif; font-style: italic; font-size: 12px;
+    letter-spacing: 1.5px; color: rgba(236, 224, 200, .45); margin: 5px 0 12px;
+  }
+  #card p { font-size: 12.5px; line-height: 1.95; color: rgba(236, 224, 200, .84); letter-spacing: .4px; }
+  #card .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+  #card .tag {
+    font-size: 10.5px; letter-spacing: 1px; padding: 3px 9px; border-radius: 10px;
+    color: var(--gold-dim); border: 1px solid var(--line); background: rgba(233, 200, 132, .06);
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  /* ---------- 巡览字幕 ---------- */
+  #caption {
+    position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+    z-index: 9; text-align: center; pointer-events: none; opacity: 0;
+    transition: opacity .7s ease; text-shadow: 0 2px 28px rgba(0, 0, 0, .8);
+  }
+  #caption.show { opacity: 1; }
+  #caption h2 { font-size: 25px; letter-spacing: 8px; font-weight: 400; color: #f8ead0; }
+  #caption p {
+    font-family: Georgia, serif; font-style: italic; font-size: 11px;
+    letter-spacing: 4px; color: var(--gold-dim); margin-top: 7px;
+  }
+
+  /* ---------- 提示 / 准星 ---------- */
+  #hint {
+    position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%);
+    z-index: 9; font-size: 11px; letter-spacing: 3px; color: rgba(236, 224, 200, .4);
+    pointer-events: none; font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    white-space: nowrap; transition: opacity .4s;
+  }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: 18px; height: 18px;
+    margin: -9px 0 0 -9px; z-index: 9; pointer-events: none; display: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255, 232, 190, .65);
+  }
+  #crosshair::before { left: 8px; top: 0; width: 1px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; height: 1px; width: 18px; }
+  body.walking #crosshair { display: block; }
+  body.walking #hint { opacity: 0; }
+
+  /* ---------- 载入 ---------- */
+  #loading {
+    position: fixed; inset: 0; z-index: 100; background: #090b0f;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: opacity 1s ease;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  #loading .orn { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
+  #loading .orn span { display: block; width: 62px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-dim)); }
+  #loading .orn span:last-child { background: linear-gradient(90deg, var(--gold-dim), transparent); }
+  #loading .orn b { color: var(--gold); font-size: 15px; font-weight: 400; letter-spacing: 3px; }
+  #loading .t { font-size: 34px; letter-spacing: 16px; color: #e7cf9f; margin-bottom: 10px; text-indent: 16px; }
+  #loading .s { font-family: Georgia, serif; font-style: italic; font-size: 12px; letter-spacing: 5px; color: rgba(233, 200, 132, .5); }
+  #loading .bar { margin-top: 30px; width: 190px; height: 2px; background: rgba(233, 200, 132, .12); overflow: hidden; }
+  #loading .bar i { display: block; width: 42%; height: 100%; background: linear-gradient(90deg, transparent, var(--gold), transparent); animation: ld 1.3s ease-in-out infinite; }
+  @keyframes ld { 0% { transform: translateX(-110%); } 100% { transform: translateX(330%); } }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 900px) {
+    #title { top: 18px; left: 20px; }
+    #title h1 { font-size: 26px; letter-spacing: 6px; }
+    #title .chips { display: none; }
+    #landmarks { display: none; }
+    #panel { right: 14px; top: 18px; transform: none; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; max-width: 62vw; }
+    .btn { padding: 7px 11px; font-size: 11px; }
+    #card { left: 14px; right: 14px; width: auto; bottom: 14px; }
+    #caption { bottom: 76px; }
+    #caption h2 { font-size: 19px; letter-spacing: 5px; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+
+<div id="title">
+  <div class="kicker">VENEZIA · MDCCCXII</div>
+  <h1>圣马可广场</h1>
+  <div class="en">Piazza San Marco</div>
+  <div class="chips">
+    <span class="chip">约 175m × 82m</span>
+    <span class="chip">钟楼 98.6m</span>
+    <span class="chip">五穹顶</span>
+  </div>
+</div>
+
+<div id="landmarks"></div>
+
+<div id="panel">
+  <div class="seg" id="timeSeg">
+    <button data-time="day">白昼</button>
+    <button data-time="dusk" class="on">黄昏</button>
+    <button data-time="night">夜晚</button>
+  </div>
+  <div class="btn" id="btnWalk"><span class="ic">⌖</span>漫游模式</div>
+  <div class="btn" id="btnTour"><span class="ic">▶</span>自动巡览</div>
+  <div class="btn" id="btnFlood"><span class="ic">≈</span>涨潮 · Acqua alta</div>
+  <div class="btn" id="btnAerial"><span class="ic">◲</span>鸟瞰 · 城市肌理</div>
+  <div class="btn" id="btnReset"><span class="ic">↺</span>重置视角</div>
+</div>
+
+<div id="card">
+  <div class="x" id="cardClose">✕</div>
+  <h2 id="cardTitle"></h2>
+  <div class="sub" id="cardEn"></div>
+  <p id="cardText"></p>
+  <div class="tags" id="cardTags"></div>
+</div>
+
+<div id="caption"><h2 id="capTitle"></h2><p id="capEn"></p></div>
+<div id="hint">拖动旋转 · 滚轮缩放 · 点击建筑查看讲解</div>
+<div id="crosshair"></div>
+
+<div id="loading">
+  <div class="orn"><span></span><b>✦</b><span></span></div>
+  <div class="t">圣马可广场</div>
+  <div class="s">PIAZZA SAN MARCO · VENEZIA</div>
+  <div class="bar"><i></i></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
